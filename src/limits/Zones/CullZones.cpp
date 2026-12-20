@@ -1,27 +1,86 @@
-/*
-* Cull Zone Limits Adjuster
-* Copyright (c) 2025 Adi <adriank3d@gmail.com>
-* Licensed under the MIT License (http://opensource.org/licenses/MIT)
-*/
-#include "LimitAdjuster.h"
+#include "CullZones.h"
+#include "plugin.h"
 
 using namespace injector;
+using namespace plugin;
 
-#define PATCH_CULLZONE_DAT_SIZE 0
-int numCullZones = 512;
-int numAttribZones = 288;
-int numIndices = 55000;
-int numBuildings = 5500;
-int numTreadables = 1214;
-size_t CCullZone_t = 0x34;
-size_t CAttributeZone_t = 0x1C;
-std::vector<char> aZones;
-std::vector<char> aAttributeZones;
-std::vector<unsigned short> aIndices;
-std::vector<short> aPointersToBigBuildingsForBuildings;
-std::vector<short> aPointersToBigBuildingsForTreadables;
+#ifdef GTA3
+static inline CdeclEvent <AddressListMulti<
+    0x48BFD3, GAME_10EN, H_CALL,
+    0x48C634, GAME_10EN, H_CALL>,
+    PRIORITY_BEFORE, ArgPickNone, void()> cullZonesInitEvent;
 
-void PatchCullZonesIII()
+int CullZone::numCullZones = 512;
+int CullZone::numAttribZones = 288;
+int CullZone::numIndices = 55000;
+int CullZone::numBuildings = 5500;
+int CullZone::numTreadables = 1214;
+size_t CullZone::CCullZone_t = 0x34;
+size_t CullZone::CAttributeZone_t = 0x1C;
+std::vector<char> CullZone::aZones;
+std::vector<char> CullZone::aAttributeZones;
+std::vector<unsigned short> CullZone::aIndices;
+std::vector<short> CullZone::aPointersToBigBuildingsForBuildings;
+std::vector<short> CullZone::aPointersToBigBuildingsForTreadables;
+
+const Adjuster::Limit* CullZone::GetLimits()
+{
+    static Limit limits[] =
+    {
+        DEFINE_LIMIT(CullZones),
+        DEFINE_LIMIT(AttribZones),
+        DEFINE_LIMIT(ZoneIndices),
+        DEFINE_LIMIT(CZBuildings),
+        DEFINE_LIMIT(CZTreadables),
+        FINISH_LIMITS()
+    };
+    return limits;
+}
+
+void CullZone::ChangeLimit(int id, const std::string& value)
+{
+    switch (id)
+    {
+    case CullZones:
+        numCullZones = std::stoi(value);
+        PatchCullZones();
+        break;
+    case AttribZones:
+        numAttribZones = std::stoi(value);
+        PatchAttribZones();
+        break;
+    case ZoneIndices:
+        numIndices = std::stoi(value);
+        PatchIndices();
+        break;
+    case CZBuildings:
+        numBuildings = std::stoi(value);
+        PatchBuildingPointers();
+        break;
+    case CZTreadables:
+        numTreadables = std::stoi(value);
+        PatchTreadablePointers();
+        break;
+    }
+}
+
+void CullZone::Process()
+{
+    cullZonesInitEvent += ReloadCullZones;
+
+    // this patches the size of the data read from cullzone.dat
+    // we don't need this because we can just make the game read the cull.ipl file instead
+    // and also we'd have to regenerate the .dat file to account for the new size
+#if PATCH_CULLZONE_DAT_SIZE
+    WriteMemory(0x524F04, numCullZones * CCullZone_t, true);
+    WriteMemory(0x524F27, numAttribZones * CAttributeZone_t, true);
+    WriteMemory(0x524F3A, numIndices * sizeof(unsigned short), true);
+    WriteMemory(0x524F4D, numBuildings * sizeof(short), true);
+    WriteMemory(0x524F60, numTreadables * sizeof(short), true);
+#endif
+}
+
+void CullZone::PatchCullZones()
 {
     aZones.resize(CCullZone_t * numCullZones);
     
@@ -49,7 +108,7 @@ void PatchCullZonesIII()
     WriteMemory(0x525590, &aZones[0] + 0x24, true);
 }
 
-void PatchAttribZonesIII()
+void CullZone::PatchAttribZones()
 {
     aAttributeZones.resize(CAttributeZone_t * numAttribZones);
 
@@ -80,7 +139,7 @@ void PatchAttribZonesIII()
     WriteMemory(0x5255FA, &aAttributeZones[0] + 0x1A + 0x0, true);
 }
 
-void PatchIndicesIII()
+void CullZone::PatchIndices()
 {
     aIndices.resize(numIndices);
  
@@ -97,7 +156,7 @@ void PatchIndicesIII()
     WriteMemory(0x525A54, &aIndices[0], true);
 }
 
-void PatchBuildingPointersIII()
+void CullZone::PatchBuildingPointers()
 {
     aPointersToBigBuildingsForBuildings.resize(numBuildings);
     std::fill(aPointersToBigBuildingsForBuildings.begin(), aPointersToBigBuildingsForBuildings.end(), -1);
@@ -109,7 +168,7 @@ void PatchBuildingPointersIII()
     WriteMemory(0x525910, &aPointersToBigBuildingsForBuildings[0], true);
 }
 
-void PatchTreadablePointersIII()
+void CullZone::PatchTreadablePointers()
 {
     aPointersToBigBuildingsForTreadables.resize(numTreadables);
     std::fill(aPointersToBigBuildingsForTreadables.begin(), aPointersToBigBuildingsForTreadables.end(), -1);
@@ -122,90 +181,9 @@ void PatchTreadablePointersIII()
     WriteMemory(0x525AAA, &aPointersToBigBuildingsForTreadables[0], true);
 }
 
-void ReloadCullZonesIII()
+void CullZone::ReloadCullZones()
 {
-    WriteMemory(0x8E2C90, -1, true);
     std::fill(aPointersToBigBuildingsForBuildings.begin(), aPointersToBigBuildingsForBuildings.end(), -1);
     std::fill(aPointersToBigBuildingsForTreadables.begin(), aPointersToBigBuildingsForTreadables.end(), -1);
 }
-
-class CullZone : public Adjuster
-{
-public:
-    enum
-    {
-        CullZones,
-        AttribZones,
-        ZoneIndices,
-        CZBuildings, // TODO: figure out how to reuse existing ini entry
-        CZTreadables, // - || -
-    };
-
-    const Limit* GetLimits()
-    {
-        if (GetGVM().IsIII())
-        {
-            static Limit limits[] =
-            {
-                DEFINE_LIMIT(CullZones),
-                DEFINE_LIMIT(AttribZones),
-                DEFINE_LIMIT(ZoneIndices),
-                DEFINE_LIMIT(CZBuildings),
-                DEFINE_LIMIT(CZTreadables),
-                FINISH_LIMITS()
-            };
-            return limits;
-        }
-        return nullptr;
-    }
-
-    void ChangeLimit(int id, const std::string& value)
-    {
-        if (GetGVM().IsIII())
-        {
-            switch (id)
-            {
-            case CullZones:
-                numCullZones = std::stoi(value);
-                PatchCullZonesIII();
-                break;
-            case AttribZones:
-                numAttribZones = std::stoi(value);
-                PatchAttribZonesIII();
-                break;
-            case ZoneIndices:
-                numIndices = std::stoi(value);
-                PatchIndicesIII();
-                break;
-            case CZBuildings:
-                numBuildings = std::stoi(value);
-                PatchBuildingPointersIII();
-                break;
-            case CZTreadables:
-                numTreadables = std::stoi(value);
-                PatchTreadablePointersIII();
-                break;
-            }
-        }
-    }
-
-    void Process()
-    {
-        if (GetGVM().IsIII())
-        {
-            MakeRangedNOP(0x524BEB, 0x524BF2);
-            MakeCALL(0x524BEB, ReloadCullZonesIII);
-
-            // this patches the size of the data read from cullzone.dat
-            // we don't need this because we can just make the game read the cull.ipl file instead
-            // and also we'd have to regenerate the .dat file to account for the new size
-#if PATCH_CULLZONE_DAT_SIZE
-            WriteMemory(0x524F04, numCullZones * CCullZone_t, true);
-            WriteMemory(0x524F27, numAttribZones * CAttributeZone_t, true);
-            WriteMemory(0x524F3A, numIndices * sizeof(unsigned short), true);
-            WriteMemory(0x524F4D, numBuildings * sizeof(short), true);
-            WriteMemory(0x524F60, numTreadables * sizeof(short), true);
 #endif
-        }
-    }
-} CullZone;

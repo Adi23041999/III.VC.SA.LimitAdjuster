@@ -133,7 +133,8 @@ void Script::ChangeLimit(int id, const std::string& value)
 		SaveSize += 4 * sizeof(uint32) * NumBuildingSwaps;
 		WriteMemory<int32>(0x453658 + 2, SaveSize, true);
 
-		WriteMemory(0x44FBE4, &BuildingSwapArray[0].m_pBuilding, true);
+
+		WriteMemory(0x438EA5, &BuildingSwapArray[0].m_pBuilding, true);
 		WriteMemory(0x438EB0, &BuildingSwapArray[0].m_nNewModel, true);
 		WriteMemory(0x438EB7, &BuildingSwapArray[0].m_nOldModel, true);
 		WriteMemory(0x438ECC, &BuildingSwapArray[0].m_pBuilding, true);

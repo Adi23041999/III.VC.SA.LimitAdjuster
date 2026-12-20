@@ -162,7 +162,7 @@ void StreamingInfo::PatchStreamingIII()
         WriteMemory(0x592F0A + 2, NumModelInfoPtrs, true);
 
         // patch array refs
-        // TODO: some of the offsets are model IDs, may want to read them first
+        // some of the offsets are model IDs
         WriteMemory(0x4010E3, &modelInfoPtrs[0] + 0x0, true);
         WriteMemory(0x40394D, &modelInfoPtrs[0] + 0x0, true);
         WriteMemory(0x404C0A, &modelInfoPtrs[0] + 0x0, true);

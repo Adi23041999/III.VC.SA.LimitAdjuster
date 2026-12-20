@@ -60,10 +60,6 @@ public:
     static ptrdiff_t GetIndexForMapZonePointer(CZone* zone);
     static CZone* GetPointerForMapZoneIndex(ptrdiff_t i);
 
-    // well, vanilla needs to be fixed if map zone limit isn't patched but regular zones are...
-    static ptrdiff_t GetIndexForMapZonePointerOgFixed(CZone* zone);
-    static CZone* GetPointerForMapZoneIndexOgFixed(ptrdiff_t i);
-
     static bool PointLiesWithinZone(const CVector* v, CZone* zone);
 } GameZones;
 

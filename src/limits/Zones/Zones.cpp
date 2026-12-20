@@ -33,12 +33,17 @@ uint16& TotalNumberOfZones = *(uint16*)0x95CC36;
 uint16& TotalNumberOfZoneInfos = *(uint16*)0x95CC3C;
 
 eLevelName& m_CurrLevel = *(eLevelName*)0x8F2BC8;
-CZone* m_pPlayersZone = (CZone*)(0x8F254C);
+CZone** m_pPlayersZone = (CZone**)(0x8F254C);
 uint16& FindIndex = *(uint16*)0x95CC40;
 
 char* SubZo2Label = (char*)(0x6E9918);
 char* SubZo3Label = (char*)(0x6E9870);
 bool8& gSpecialSuspectLastSeenReport = *(bool8*)(0x95CD4D);
+
+short* GetAudioZoneArray() { return GameZones::bPatchAudioZones ? GameZones::AudioZoneArray.data() : ogAudioZoneArray; }
+CZone* GetZoneArray() { return GameZones::bPatchZones ? GameZones::ZoneArray.data() : ogZoneArray; }
+CZoneInfo* GetZoneInfoArray() { return GameZones::bPatchZones ? GameZones::ZoneInfoArray.data() : ogZoneInfoArray; }
+CZone* GetMapZoneArray() { return GameZones::bPatchMapZones ? GameZones::MapZoneArray.data() : ogMapZoneArray; }
 
 // -- patches
 
@@ -60,20 +65,20 @@ void GameZones::ChangeLimit(int id, const std::string& value)
     {
     case AudioZones:
         bPatchAudioZones = true;
-        NumAudioZones = std::stoi(value);
+        NumAudioZones = Max(36, std::stoi(value));
         PatchAudioZones();
         PatchZoneSfx();
         break;
     case Zones:
         bPatchZones = true;
-        NumZones = std::stoi(value);
+        NumZones = Max(50, std::stoi(value));
         NumZonesInfos = NumZones * 2;
         PatchZoneArray();
         PatchZoneInfoArray();
         break;
     case MapZones:
         bPatchMapZones = true;
-        NumMapZones = std::stoi(value);
+        NumMapZones = Max(25, std::stoi(value));
         PatchMapZoneArray();
         break;
     }
@@ -95,17 +100,6 @@ void GameZones::Process()
             MakeJMP(0x580500, &cAudioManagerEx::PlaySuspectLastSeen);
             MakeJMP(0x4B83E0, cAudioManagerEx::FindAudioZone);
             MakeJMP(0x4B8340, AddZoneToAudioZoneArray);
-        }
-
-        if (!bPatchMapZones)
-        {
-            // vanilla fix
-            MakeCALL(0x4B8886, GetIndexForMapZonePointerOgFixed);
-            MakeCALL(0x4B8898, GetIndexForMapZonePointerOgFixed);
-            MakeCALL(0x4B88AA, GetIndexForMapZonePointerOgFixed);
-            MakeCALL(0x4B8CA7, GetPointerForMapZoneIndexOgFixed);
-            MakeCALL(0x4B8CB9, GetPointerForMapZoneIndexOgFixed);
-            MakeCALL(0x4B8CD1, GetPointerForMapZoneIndexOgFixed);
         }
     }
 }
@@ -253,7 +247,7 @@ void GameZones::TheZones_Init()
             zonei->pedgrp = 0;
         }
 
-        m_pPlayersZone = &ZoneArray[0];
+        *m_pPlayersZone = &ZoneArray[0];
 
         CZone& zone = ZoneArray[0];
         strcpy(zone.m_aName, "CITYZON");
@@ -296,15 +290,15 @@ void GameZones::TheZones_SaveAllZones(uint8_t* buffer, uint32_t* size)
 
     WriteSaveHeader(buffer, 'Z', 'N', 'S', '\0', *size - SAVE_HEADER_SIZE);
 
-    WriteSaveBuf(buffer, (int)GetIndexForZonePointer(m_pPlayersZone));
+    WriteSaveBuf(buffer, (int)GetIndexForZonePointer(*m_pPlayersZone));
     WriteSaveBuf(buffer, m_CurrLevel);
     WriteSaveBuf(buffer, FindIndex);
     WriteSaveBuf(buffer, (int16_t)0); // padding
 
-    short* savedAudioZoneArray = bPatchAudioZones ? &AudioZoneArray[0] : ogAudioZoneArray;
-    CZone* savedZoneArray = bPatchZones ? &ZoneArray[0] : ogZoneArray;
-    CZoneInfo* savedZoneInfoArray = bPatchZones ? &ZoneInfoArray[0] : ogZoneInfoArray;
-    CZone* savedMapZoneArray = bPatchMapZones ? &MapZoneArray[0] : ogMapZoneArray;
+    short* savedAudioZoneArray = GetAudioZoneArray();
+    CZone* savedZoneArray = GetZoneArray();
+    CZoneInfo* savedZoneInfoArray = GetZoneInfoArray();
+    CZone* savedMapZoneArray = GetMapZoneArray();
 
     *size +=
           (sizeof(short) * NumAudioZones) 
@@ -333,6 +327,12 @@ void GameZones::TheZones_SaveAllZones(uint8_t* buffer, uint32_t* size)
         zone->m_pParent = (CZone*)GetIndexForMapZonePointer(savedMapZoneArray[i].m_pParent);
         zone->m_pNext = (CZone*)GetIndexForMapZonePointer(savedMapZoneArray[i].m_pNext);
     }
+
+    *size += sizeof(uint16) * 4;
+    WriteSaveBuf(buffer, NumberOfAudioZones);
+    WriteSaveBuf(buffer, TotalNumberOfZones);
+    WriteSaveBuf(buffer, TotalNumberOfZoneInfos);
+    WriteSaveBuf(buffer, TotalNumberOfMapZones);
 }
 
 void GameZones::TheZones_LoadAllZones(uint8_t* buffer)
@@ -343,15 +343,15 @@ void GameZones::TheZones_LoadAllZones(uint8_t* buffer)
 
     int index;
     ReadSaveBuf(&index, buffer);
-    m_pPlayersZone = GetPointerForZoneIndex(index);
+    *m_pPlayersZone = GetPointerForZoneIndex(index);
     ReadSaveBuf(&m_CurrLevel, buffer);
     ReadSaveBuf(&FindIndex, buffer);
     SkipSaveBuf(buffer, 2);
     
-    short* loadedAudioZoneArray = bPatchAudioZones ? &AudioZoneArray[0] : ogAudioZoneArray;
-    CZone* loadedZoneArray = bPatchZones ? &ZoneArray[0] : ogZoneArray;
-    CZoneInfo* loadedZoneInfoArray = bPatchZones ? &ZoneInfoArray[0] : ogZoneInfoArray;
-    CZone* loadedMapZoneArray = bPatchMapZones ? &MapZoneArray[0] : ogMapZoneArray;
+    short* loadedAudioZoneArray = GetAudioZoneArray();
+    CZone* loadedZoneArray = GetZoneArray();
+    CZoneInfo* loadedZoneInfoArray = GetZoneInfoArray();
+    CZone* loadedMapZoneArray = GetMapZoneArray();
 
     if (bPatchAudioZones)
         assert(AudioZoneArray.size() == NumAudioZones);
@@ -365,8 +365,6 @@ void GameZones::TheZones_LoadAllZones(uint8_t* buffer)
     for (size_t i = 0; i < NumAudioZones; ++i)
         ReadSaveBuf(&loadedAudioZoneArray[i], buffer);
 
-    NumberOfAudioZones = NumAudioZones;
-
     for (size_t i = 0; i < NumZones; ++i)
     {
         ReadSaveBuf(&loadedZoneArray[i], buffer);
@@ -378,9 +376,6 @@ void GameZones::TheZones_LoadAllZones(uint8_t* buffer)
     for (size_t i = 0; i < NumZonesInfos; i++)
         ReadSaveBuf(&loadedZoneInfoArray[i], buffer);
 
-    TotalNumberOfZones = NumZones;
-    TotalNumberOfZoneInfos = NumZonesInfos;
-
     for (size_t i = 0; i < NumMapZones; ++i)
     {
         ReadSaveBuf(&loadedMapZoneArray[i], buffer);
@@ -389,12 +384,15 @@ void GameZones::TheZones_LoadAllZones(uint8_t* buffer)
         loadedMapZoneArray[i].m_pNext = GetPointerForMapZoneIndex((uintptr_t)loadedMapZoneArray[i].m_pNext);
     }
 
-    TotalNumberOfMapZones = NumMapZones;
+    ReadSaveBuf(&NumberOfAudioZones, buffer);
+    ReadSaveBuf(&TotalNumberOfZones, buffer);
+    ReadSaveBuf(&TotalNumberOfZoneInfos, buffer);
+    ReadSaveBuf(&TotalNumberOfMapZones, buffer);
 }
 
 void GameZones::AddZoneToAudioZoneArray(CZone* zone)
 {
-    CZone* usedZoneArray = bPatchZones ? &ZoneArray[0] : ogZoneArray;
+    CZone* usedZoneArray = GetZoneArray();
     int i, z;
 
     if (zone->m_eZoneType != ZONE_DEFAULT)
@@ -410,32 +408,22 @@ void GameZones::AddZoneToAudioZoneArray(CZone* zone)
 
 ptrdiff_t GameZones::GetIndexForZonePointer(CZone* zone)
 {
-    return zone == nullptr ? -1 : zone - &ZoneArray[0];
+    return zone == nullptr ? -1 : zone - GetZoneArray();
 }
 
 CZone* GameZones::GetPointerForZoneIndex(ptrdiff_t i)
 {
-    return i == -1 ? nullptr : &ZoneArray[i];
+    return i == -1 ? nullptr : &GetZoneArray()[i];
 }
 
 ptrdiff_t GameZones::GetIndexForMapZonePointer(CZone* zone)
 {
-    return zone == nullptr ? -1 : zone - &MapZoneArray[0];
+    return zone == nullptr ? -1 : zone - GetMapZoneArray();
 }
 
 CZone* GameZones::GetPointerForMapZoneIndex(ptrdiff_t i)
 {
-    return i == -1 ? nullptr : &MapZoneArray[i];
-}
-
-ptrdiff_t GameZones::GetIndexForMapZonePointerOgFixed(CZone* zone)
-{
-    return zone == nullptr ? -1 : zone - ogMapZoneArray;
-}
-
-CZone* GameZones::GetPointerForMapZoneIndexOgFixed(ptrdiff_t i)
-{
-    return i == -1 ? nullptr : &ogMapZoneArray[i];
+    return i == -1 ? nullptr : &GetMapZoneArray()[i];
 }
 
 bool GameZones::PointLiesWithinZone(const CVector* v, CZone* zone)
@@ -447,14 +435,14 @@ bool GameZones::PointLiesWithinZone(const CVector* v, CZone* zone)
 
 CZone* cAudioManagerEx::GetAudioZone(uint16 i)
 {
-    return &GameZones::ZoneArray[GameZones::AudioZoneArray[i]];
+    return &GetZoneArray()[GetAudioZoneArray()[i]];
 }
 
 uint16 cAudioManagerEx::FindAudioZone(CVector* pos)
 {
     int i;
 
-    for (i = 0; i < GameZones::NumAudioZones; i++)
+    for (i = 0; i < NumberOfAudioZones; i++)
         if (GameZones::PointLiesWithinZone(pos, GetAudioZone(i)))
             return i;
     return -1;
@@ -479,9 +467,9 @@ bool8 cAudioManagerEx::PoliceRadioQueue_Add(cPoliceRadioQueue& queue, uint32_t s
 
 void cAudioManagerEx::InitialisePoliceRadioZones()
 {
-    for (int i = 0; i < GameZones::NumAudioZones; i++)
+    for (int i = 0; i < NumberOfAudioZones; i++)
         SETZONESFX(i, "A", SFX_POLICE_RADIO_ROCKFORD);
-
+    
     SETZONESFX(0, "HOSPI_2", SFX_POLICE_RADIO_ROCKFORD);
     SETZONESFX(1, "CONSTRU", SFX_POLICE_RADIO_FORT_STAUNTON);
     SETZONESFX(2, "STADIUM", SFX_POLICE_RADIO_ASPATRIA);
@@ -551,9 +539,9 @@ bool8 cAudioManagerEx::SetupCrimeReport()
 
     if (i == ARRAY_SIZE(m_aCrimes)) return FALSE;
     audioZoneId = FindAudioZone(&m_aCrimes[i].position);
-    if (audioZoneId >= 0 && audioZoneId < GameZones::NumAudioZones) {
+    if (audioZoneId >= 0 && audioZoneId < NumberOfAudioZones) {
         zone = GetAudioZone(audioZoneId);
-        for (int j = 0; j < GameZones::NumAudioZones; j++) {
+        for (int j = 0; j < NumberOfAudioZones; j++) {
             if (strcmp(zone->m_aName, GameZones::ZoneSfx[j].m_aName) == 0) {
                 sampleIndex = GameZones::ZoneSfx[j].m_nSampleIndex;
                 PoliceRadioQueue_Add(m_sPoliceRadioQueue, m_anRandomTable[4] % 3 + SFX_POLICE_RADIO_MESSAGE_NOISE_1);
@@ -628,9 +616,9 @@ void cAudioManagerEx::PlaySuspectLastSeen(float x, float y, float z)
 
     if (gMusicManager.m_nMusicMode != MUSICMODE_CUTSCENE && POLICE_RADIO_QUEUE_MAX_SAMPLES - m_sPoliceRadioQueue.m_nSamplesInQueue > 9) {
         audioZone = FindAudioZone(&vec);
-        if (audioZone >= 0 && audioZone < GameZones::NumAudioZones) {
+        if (audioZone >= 0 && audioZone < NumberOfAudioZones) {
             zone = GetAudioZone(audioZone);
-            for (int i = 0; i < GameZones::NumAudioZones; i++) {
+            for (int i = 0; i < NumberOfAudioZones; i++) {
                 if (strcmp(zone->m_aName, GameZones::ZoneSfx[i].m_aName) == 0) {
                     sample = GameZones::ZoneSfx[i].m_nSampleIndex;
                     PoliceRadioQueue_Add(m_sPoliceRadioQueue, m_anRandomTable[4] % 3 + SFX_POLICE_RADIO_MESSAGE_NOISE_1);

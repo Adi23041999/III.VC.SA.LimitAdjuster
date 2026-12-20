@@ -5,13 +5,20 @@
 #include "CTimer.h"
 #include "CWorld.h"
 #include "common.h"
+#include "plugin.h"
 
 using namespace injector;
+using namespace plugin;
 
 #define PICKUPS_FRAME_SPAN (6)
 std::vector<class CPickup> Pickups::aPickUps;
 int32 Pickups::NumPickups = 336;
 int32 Pickups::NumGeneralPickups = 320;
+
+static inline CdeclEvent <AddressListMulti<
+    0x48C01E, GAME_10EN, H_CALL,
+    0x48C5A8, GAME_10EN, H_CALL>, 
+    PRIORITY_BEFORE, ArgPickNone, void()> pickupsInitEvent;
 
 const char* Pickups::GetLimitName()
 {
@@ -130,7 +137,7 @@ void Pickups::ChangeLimit(int, const std::string& value)
     WriteMemory(0x5967D7, &aPickUps[0], true);
 
     // init
-    MakeInline<0x430230, 0x430375>([](injector::reg_pack& regs)
+    pickupsInitEvent.before += []()
         {
             for (int32 i = 0; i < NumPickups; i++)
             {
@@ -138,9 +145,7 @@ void Pickups::ChangeLimit(int, const std::string& value)
                 aPickUps[i].m_pObject = nil;
                 aPickUps[i].m_nReferenceIndex = 1;
             }
-
-            regs.eip = 0x430375;
-        });
+        };
 }
 
 void Pickups::Pickups_Update()

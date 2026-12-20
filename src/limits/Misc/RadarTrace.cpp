@@ -19,6 +19,7 @@ void RadarTrace::ChangeLimit(int id, const std::string& value)
 	NumRadarTrace = std::min(std::stoi(value), 127);
 	ms_RadarTrace.resize(NumRadarTrace);
 
+	// TODO: make this less invasive
 	MakeJMP(0x4A3EF0, Initialise);
 	MakeJMP(0x4A5590, SetCoordBlip);
 	MakeJMP(0x4A5640, SetEntityBlip);
@@ -231,6 +232,9 @@ void RadarTrace::ClearBlip(int32 i)
 	if (index != -1) {
 		CRadar::SetRadarMarkerState(index, false);
 		ms_RadarTrace[index].m_bInUse = false;
+		ms_RadarTrace[index].m_nBlipType = BLIP_NONE;
+		ms_RadarTrace[index].m_nBlipDisplay = BLIP_DISPLAY_NEITHER;
+		ms_RadarTrace[index].m_nRadarSprite = RADAR_SPRITE_NONE;
 	}
 }
 

@@ -4,7 +4,6 @@
 * Licensed under the MIT License (http://opensource.org/licenses/MIT)
 */
 
-#pragma once
 #include "LimitAdjuster.h"
 
 using namespace injector;
@@ -188,7 +187,7 @@ public:
         WriteMemory(0x591C46, &work_buff[0] + 0x0, true);
         WriteMemory(0x591C89, &work_buff[0] + 0x0, true);
         WriteMemory(0x591CBA, &work_buff[0] + 0x0, true);
-        WriteMemory(0x591CCB, &work_buff[0] + 0x0, true);
+        WriteMemory(0x591CCB, &work_buff[0] + 0x4, true);
 
         WriteMemory(0x4AB912, work_buff_t, true);
         WriteMemory(0x4ABB06, work_buff_t, true);

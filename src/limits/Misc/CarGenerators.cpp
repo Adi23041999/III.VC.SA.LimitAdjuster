@@ -23,13 +23,6 @@ void CarGenerators::ChangeLimit(int id, const std::string& value)
     WriteMemory(0x543003, &CarGeneratorArray[0] + 0x0, true);
     MakeJMP(0x543050, SaveAllCarGenerators);
     MakeJMP(0x5431E0, LoadAllCarGenerators);
-
-#ifdef FIX_BUGS
-    // overriden because cleo cargens overflow the car gen array when game is loaded
-    // ie. game loads saved car gens (including cleo ones) and cleo car gens also get added again on top
-    // VC guards for overflow but still duplication happens
-    MakeJMP(0x542FC0, CreateCarGenerator);
-#endif // FIX_BUGS
 }
 
 void CarGenerators::CopyCarGen(CCarGenerator& lhs, const CCarGenerator& rhs)
@@ -51,21 +44,6 @@ void CarGenerators::CopyCarGen(CCarGenerator& lhs, const CCarGenerator& rhs)
 	lhs.m_vecInf = rhs.m_vecInf;
 	lhs.m_vecSup = rhs.m_vecSup;
 	lhs.m_fDistance = rhs.m_fDistance;
-}
-
-bool CarGenerators::DoesCarGenExistAtLocation(float x, float y, float z, float angle, int32 mi, uint32& carGenIdx)
-{
-    for (size_t i = 0; i < CTheCarGenerators::NumOfCarGenerators; i++)
-    {
-        CCarGenerator& cg = CarGeneratorArray[i];
-        if (cg.m_nModelId == mi && NearlyEqual(cg.m_vecPos.x, x) && NearlyEqual(cg.m_vecPos.y, y) && NearlyEqual(cg.m_vecPos.z, z) && NearlyEqual(cg.m_fAngle, angle))
-        {
-            carGenIdx = i;
-            return true;
-        }
-    }
-
-    return false;
 }
 
 void CarGenerators::SaveAllCarGenerators(uint8* buffer, uint32* size)
@@ -119,21 +97,5 @@ void CarGenerators::LoadAllCarGenerators(uint8* buffer, uint32 size)
         SkipSaveBuf(buffer, sizeof(CCarGenerator));
     }
     VALIDATESAVEBUF(size)
-}
-
-int32 CarGenerators::CreateCarGenerator(float x, float y, float z, float angle, int32 mi, int16 color1, int16 color2, uint8 force, uint8 alarm, uint8 lock, uint16 min_delay, uint16 max_delay)
-{
-	uint32 carGenIdx;
-    if (DoesCarGenExistAtLocation(x, y, z, angle, mi, carGenIdx))
-    {
-        CarGeneratorArray[carGenIdx].Setup(x, y, z, angle, mi, color1, color2, force, alarm, lock, min_delay, max_delay);
-		return carGenIdx;
-    }
-    else if (CTheCarGenerators::NumOfCarGenerators < CarGeneratorArray.size())
-    {
-        CarGeneratorArray[CTheCarGenerators::NumOfCarGenerators].Setup(x, y, z, angle, mi, color1, color2, force, alarm, lock, min_delay, max_delay);
-        return CTheCarGenerators::NumOfCarGenerators++;
-    }
-    return CTheCarGenerators::NumOfCarGenerators;
 }
 #endif // GTA3

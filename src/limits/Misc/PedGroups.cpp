@@ -6,10 +6,11 @@
 #include "CGeneral.h"
 #include "CFileMgr.h"
 
+using namespace injector;
 
-std::vector<std::vector<int>> PedGroup::ms_pPedGroups;
-int PedGroup::NumPedGroups = 31;
-int PedGroup::NumPedGroupModels = 8;
+int8 PedGroup::NumPedGroups = 31;
+int8 PedGroup::NumPedGroupModels = 8;
+int32 PedGroup::ms_pPedGroups[PedGroup::MaxEntries][PedGroup::MaxEntries];
 
 const Adjuster::Limit* PedGroup::GetLimits()
 {
@@ -27,61 +28,49 @@ void PedGroup::ChangeLimit(int id, const std::string& value)
     switch (id)
     {
     case PedGroups:
-		NumPedGroups = std::stoi(value);
+		NumPedGroups = std::min(127, std::stoi(value));
         break;
 	case PedGroupModels:
-		NumPedGroupModels = std::stoi(value);
+		NumPedGroupModels = std::min(127, std::stoi(value));
 		break;
     }
 }
 
+static int32 max = PedGroup::MaxEntries;
+void PatchArrayAccess(uintptr_t adr)
+{
+	WriteMemory<uint8>(adr + 0, 0x0F, true);
+	WriteMemory<uint8>(adr + 1, 0xAF, true);
+	WriteMemory<uint8>(adr + 2, 0x05, true);
+	WriteMemory<int32*>(adr + 3, &max, true);
+}
+
 void PedGroup::Process()
 {
-    if (NumPedGroups != 31 || NumPedGroupModels != 8)
+    if (NumPedGroups > 31 || NumPedGroupModels > 8)
     {
-        ms_pPedGroups = std::vector<std::vector<int>>(NumPedGroups, std::vector<int>(NumPedGroupModels, -1));
+		for (int32 i = 0; i < MaxEntries; ++i)
+			for (int32 j = 0; j < MaxEntries; ++j)
+				ms_pPedGroups[i][j] = -1;
 
-        // CStreaming::StreamZoneModels
-        injector::MakeInline<0x40AA55, 0x40AACA>([](injector::reg_pack& regs)
-            {
-                CZoneInfo& info = *(CZoneInfo*)(regs.esp + 0xC);
-                int& ms_currentPedGrp = CStreaming::ms_currentPedGrp;
 
-           	    // unload pevious group
-		        if(ms_currentPedGrp != -1)
-			        for(int i = 0; i < NumPedGroupModels; i++){
-				        if(ms_pPedGroups[ms_currentPedGrp][i] != -1){
-					        CStreaming::SetModelIsDeletable(ms_pPedGroups[ms_currentPedGrp][i]);
-                            CStreaming::SetModelTxdIsDeletable(ms_pPedGroups[ms_currentPedGrp][i]);
-				        }
-			        }
-            
-                ms_currentPedGrp = info.pedgrp;
+		WriteMemory(0x40AA71, ms_pPedGroups, true);
+		WriteMemory(0x40AAB1, ms_pPedGroups, true);
+		WriteMemory(0x40AD21, ms_pPedGroups, true);
+		WriteMemory(0x4F38C6, ms_pPedGroups, true);
+		WriteMemory(0x4F5772, ms_pPedGroups, true);
 
-		        for(int i = 0; i < NumPedGroupModels; i++){
-			        if(ms_pPedGroups[ms_currentPedGrp][i] != -1)
-                        CStreaming::RequestModel(ms_pPedGroups[ms_currentPedGrp][i], /*STREAMFLAGS_DONT_REMOVE*/1);
-		        }
+		PatchArrayAccess(0x40AA65);
+		WriteMemory<int8>(0x40AA89 + 2, NumPedGroupModels, true);
 
-                regs.eip = 0x40AACA;
-		    });
+		PatchArrayAccess(0x40AAA5);
+		WriteMemory<int8>(0x40AAC4 + 2, NumPedGroupModels, true);
 
-		// CStreaming::RemoveCurrentZonesModels
-        injector::MakeInline<0x40AD0D, 0x40AD3C>([](injector::reg_pack& regs)
-            {
-                int& ms_currentPedGrp = CStreaming::ms_currentPedGrp;
-                for (int i = 0; i < NumPedGroupModels; i++) {
-                    if (ms_pPedGroups[ms_currentPedGrp][i] == -1)
-                        break;
-                    if (ms_pPedGroups[ms_currentPedGrp][i] != /*MI_MALE01*/7)
-                        CStreaming::SetModelIsDeletable(ms_pPedGroups[ms_currentPedGrp][i]);
-                }
-                regs.eip = 0x40AD3C;
-	        });
-        // CPopulation::LoadPedGroups
-        injector::MakeJMP(0x4F3870, LoadPedGroups);
-        // CPopulation::ChooseCivilianOccupation
-        injector::MakeJMP(0x4F5720, ChooseCivilianOccupation);
+		PatchArrayAccess(0x40AD15);
+		WriteMemory<int8>(0x40AD37 + 2, NumPedGroupModels, true);
+
+        MakeJMP(0x4F3870, LoadPedGroups);
+        MakeJMP(0x4F5720, ChooseCivilianOccupation);
     }
 }
 
@@ -98,9 +87,8 @@ void PedGroup::LoadPedGroups()
 	// char unused[16]; // non-existence of that in mobile kinda verifies that
 	char modelName[256];
 
-	CFileMgr::ChangeDir("\\DATA\\");
-	fd = CFileMgr::OpenFile("PEDGRP.DAT", "r");
 	CFileMgr::ChangeDir("\\");
+	fd = CFileMgr::OpenFile("DATA\\PEDGRP.DAT", "r");
 	while (CFileMgr::ReadLine(fd, line, sizeof(line))) {
 		int end;
 		// find end of line

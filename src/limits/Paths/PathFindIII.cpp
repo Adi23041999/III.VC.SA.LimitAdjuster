@@ -1270,11 +1270,12 @@ CPathFindRe::FindNextNodeWandering(uint8 type, CVector coors, CPathNodeRe **last
 {
 	int i;
 	CPathNodeRe *node;
+	CTreadableRe* obj;
 
 	if(lastNode == nil || (node = *lastNode) == nil || (coors - (*lastNode)->GetPosition()).MagnitudeSqr() > 7.0f){
 		// need to find the node we're coming from
 		node = nil;
-		CTreadableRe *obj = FindRoadObjectClosestToCoors(coors, type);
+		obj = FindRoadObjectClosestToCoors(coors, type);
 		float nodeDist = 1000000000.0f;
 		for(i = 0; i < 12; i++){
 			if(obj->m_nodeIndices[type][i] < 0)
@@ -1286,6 +1287,18 @@ CPathFindRe::FindNextNodeWandering(uint8 type, CVector coors, CPathNodeRe **last
 			}
 		}
 	}
+
+#ifdef FIX_BUGS
+	if (!node && obj)
+	{
+		// this may happen with aaps path exporter, path nodes should be rearranged (start in the middle and add branches instead of a single path)
+		std::string msg = "Object ";
+		msg += obj->m_nModelIndex;
+		msg += " failed to connect with the path system correctly";
+		MessageBox(nullptr, msg.c_str(), "Error", MB_ICONERROR);
+		abort();
+	}
+#endif // FIX_BUGS
 
 	CVector2D vCurDir(Sin(curDir*PI/4.0f), Cos(curDir * PI / 4.0f));
 	*nextNode = 0;

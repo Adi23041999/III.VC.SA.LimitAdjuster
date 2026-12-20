@@ -6,6 +6,7 @@
 
 #pragma once
 #include "LimitAdjuster.h"
+#include "OLACommon.h"
 
 #ifdef GTA3
 class PedGroup : public Adjuster
@@ -15,11 +16,13 @@ public:
     {
         PedGroups,
         PedGroupModels,
+        
+        MaxEntries = 128,
     };
 
-    static int NumPedGroups;
-    static int NumPedGroupModels;
-    static std::vector<std::vector<int>> ms_pPedGroups;
+    static int8 NumPedGroups;
+    static int8 NumPedGroupModels;
+    static int32 ms_pPedGroups[MaxEntries][MaxEntries];
 
     virtual const Limit* GetLimits() override;
     virtual void ChangeLimit(int id, const std::string& value) override;
